@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>詫び石レベル判定機</title>
+<style>
+body{
+font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+max-width:820px;
+margin:40px auto;
+padding:16px;
+line-height:1.6;
+}
+textarea{
+width:100%;
+min-height:180px;
+padding:12px;
+font-size:16px;
+}
+button{
+margin-top:12px;
+padding:12px 16px;
+font-size:16px;
+cursor:pointer;
+}
+.card{
+margin-top:20px;
+border:1px solid #ddd;
+border-radius:12px;
+padding:16px;
+}
+.level{
+font-size:28px;
+font-weight:bold;
+}
+.small{
+color:#666;
+}
+.tag{
+display:inline-block;
+background:#f2f2f2;
+padding:4px 8px;
+margin:4px;
+border-radius:8px;
+font-size:13px;
+}
+</style>
+</head>
+<body>
+
+<h1>詫び石レベル判定機</h1>
+
+<textarea id="input"
+placeholder="例：
+8時間の緊急メンテ。限定ガチャ開催中に不具合が発生し、
+一部ユーザーでロールバック。課金商品も一時購入不可。
+"></textarea>
+
+<br>
+<button onclick="judge()">判定する</button>
+
+<div id="result" class="card" style="display:none;"></div>
+
+<script>
+
+// 強い案件
+const strongRules = [
+{ k:["ロールバック"], s:90, l:"ロールバック" },
+{ k:["データ消失","セーブ消失"], s:100, l:"データ消失" },
+{ k:["課金したのに反映されない"], s:70, l:"課金消失" },
+{ k:["誤BAN"], s:80, l:"誤BAN" },
+{ k:["サービス停止"], s:120, l:"サービス停止" },
+{ k:["無限メンテ"], s:80, l:"無限メンテ" },
+{ k:["ガチャ","限定ガチャ"], s:30, l:"ガチャ影響" },
+{ k:["誤排出"], s:60, l:"誤排出" },
+{ k:["ランキング"], s:20, l:"ランキング影響" },
+{ k:["イベント中止","イベント消失"], s:50, l:"イベント消失" }
+]
+
+// 中案件
+const midRules = [
+{ k:["緊急メンテ"], s:20, l:"緊急メンテ" },
+{ k:["メンテ延長"], s:20, l:"メンテ延長" },
+{ k:["ログインできない"], s:35, l:"ログイン不可" },
+{ k:["接続障害"], s:25, l:"接続障害" },
+{ k:["課金不可"], s:40, l:"課金不可" },
+{ k:["進行不能"], s:40, l:"進行不能" },
+{ k:["報酬消失"], s:50, l:"報酬消失" },
+{ k:["誤配布"], s:60, l:"誤配布" },
+{ k:["再発"], s:30, l:"再発" },
+{ k:["不公平"], s:35, l:"公平性破壊" }
+]
+
+// 軽微
+const lightRules = [
+{ k:["アップデート"], s:3, l:"アップデート" },
+{ k:["更新"], s:3, l:"更新" },
+{ k:["修正"], s:2, l:"修正" },
+{ k:["調整"], s:2, l:"調整" },
+{ k:["軽微"], s:-5, l:"軽微" },
+{ k:["一部ユーザー"], s:-3, l:"一部影響" },
+{ k:["表示のみ"], s:-5, l:"表示のみ" },
+{ k:["ゲームプレイに影響なし"], s:-15, l:"影響なし" }
+]
+
+function timeScore(text){
+let score=0
+let reasons=[]
+
+const hours=[...text.matchAll(/(\d+)\s*時間/g)]
+hours.forEach(m=>{
+let h=Number(m[1])
+let add=h*6
+if(h>=12) add+=20
+if(h>=24) add+=40
+score+=add
+reasons.push(`影響${h}時間 +${add}`)
+})
+
+const mins=[...text.matchAll(/(\d+)\s*分/g)]
+mins.forEach(m=>{
+let min=Number(m[1])
+if(min>=30){
+score+=5
+reasons.push("30分以上 +5")
+}
+})
+
+return{score,reasons}
+}
+
+function countScore(text){
+let score=0
+let reasons=[]
+
+const matches=[...text.matchAll(/(\d+)\s*回/g)]
+matches.forEach(m=>{
+let c=Number(m[1])
+if(c>=2){
+let add=c*8
+score+=add
+reasons.push(`複数回${c}回 +${add}`)
+}
+})
+
+return{score,reasons}
+}
+
+function applyRules(text,rules){
+let score=0
+let reasons=[]
+rules.forEach(r=>{
+if(r.k.some(k=>text.includes(k))){
+score+=r.s
+reasons.push(`${r.l} ${r.s>0?"+":""}${r.s}`)
+}
+})
+return{score,reasons}
+}
+
+function judge(){
+
+const text=document.getElementById("input").value
+let score=0
+let reasons=[]
+
+let a=applyRules(text,strongRules)
+score+=a.score
+reasons.push(...a.reasons)
+
+let b=applyRules(text,midRules)
+score+=b.score
+reasons.push(...b.reasons)
+
+let c=applyRules(text,lightRules)
+score+=c.score
+reasons.push(...c.reasons)
+
+let t=timeScore(text)
+score+=t.score
+reasons.push(...t.reasons)
+
+let d=countScore(text)
+score+=d.score
+reasons.push(...d.reasons)
+
+let level="F"
+let stone=0
+let comment="軽微"
+
+if(score>=20){level="D";stone=10;comment="軽い補填"}
+if(score>=60){level="C";stone=30;comment="やや重い"}
+if(score>=120){level="B";stone=100;comment="中規模案件"}
+if(score>=180){level="A";stone=200;comment="炎上ライン"}
+if(score>=240){level="S";stone=300;comment="重度案件"}
+if(score>=320){level="SS";stone=500;comment="大事故"}
+if(score>=420){level="神";stone=1000;comment="伝説級"}
+
+document.getElementById("result").style.display="block"
+document.getElementById("result").innerHTML=`
+<div class="level">詫び石レベル ${level}</div>
+推奨詫び石: ${stone} 石<br>
+スコア: ${score}<br>
+コメント: ${comment}
+
+<hr>
+<div class="small">検出要素</div>
+${reasons.map(r=>`<span class="tag">${r}</span>`).join("")}
+`
+}
+
+</script>
+
+</body>
+</html>
